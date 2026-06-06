@@ -15,11 +15,11 @@ terraform {
         resource_group_name  = "allpurpose"
         storage_account_name = "allpurposetofu"
         container_name       = "tfstate"
-        key                  = "wireguard.tfstate"
+        key                  = "tailscale.tfstate"
     }
 }
 
-resource "azurerm_resource_group" "wireguard" {
+resource "azurerm_resource_group" "tailscale" {
   name     = var.rg_name
   location = var.location
 }
@@ -27,29 +27,29 @@ resource "azurerm_resource_group" "wireguard" {
 resource "azurerm_virtual_network" "main" {
   name                = "${var.prefix}-network"
   address_space       = ["10.0.0.0/26"]
-  location            = azurerm_resource_group.wireguard.location
-  resource_group_name = azurerm_resource_group.wireguard.name
+  location            = azurerm_resource_group.tailscale.location
+  resource_group_name = azurerm_resource_group.tailscale.name
   tags                = var.tags
 }
 
 resource "azurerm_subnet" "internal" {
   name                 = "internal"
-  resource_group_name  = azurerm_resource_group.wireguard.name
+  resource_group_name  = azurerm_resource_group.tailscale.name
   virtual_network_name = azurerm_virtual_network.main.name
   address_prefixes     = ["10.0.0.0/28"]
 }
 
 resource "azurerm_public_ip" "pip" {
   name                = "${var.prefix}-pip"
-  resource_group_name = azurerm_resource_group.wireguard.name
-  location            = azurerm_resource_group.wireguard.location
+  resource_group_name = azurerm_resource_group.tailscale.name
+  location            = azurerm_resource_group.tailscale.location
   allocation_method   = "Static"
 }
 
 resource "azurerm_network_interface" "main" {
   name                = "${var.prefix}-nic"
-  resource_group_name = azurerm_resource_group.wireguard.name
-  location            = azurerm_resource_group.wireguard.location
+  resource_group_name = azurerm_resource_group.tailscale.name
+  location            = azurerm_resource_group.tailscale.location
 
   ip_configuration {
     name                          = "primary"
@@ -59,57 +59,54 @@ resource "azurerm_network_interface" "main" {
   }
 }
 
-resource "azurerm_network_security_group" "wireguard" {
+resource "azurerm_network_security_group" "tailscale" {
   name                = "${var.prefix}-sg"
-  location            = azurerm_resource_group.wireguard.location
-  resource_group_name = azurerm_resource_group.wireguard.name
+  location            = azurerm_resource_group.tailscale.location
+  resource_group_name = azurerm_resource_group.tailscale.name
 
   security_rule {
     access                     = "Allow"
     direction                  = "Inbound"
-    name                       = "wireguard"
+    name                       = "tailscale"
     priority                   = 100
     protocol                   = "Udp"
     source_port_range          = "*"
     source_address_prefix      = "*"
-    destination_port_range     = "51820"
+    destination_port_range     = "41641"
     destination_address_prefix = azurerm_network_interface.main.private_ip_address
   }
 
-  security_rule {
-    access                     = "Allow"
-    direction                  = "Inbound"
-    name                       = "ssh"
-    priority                   = 200
-    protocol                   = "Tcp"
-    source_port_range          = "*"
-    source_address_prefix      = "*"
-    destination_port_range     = "22"
-    destination_address_prefix = azurerm_network_interface.main.private_ip_address
-  }
+  # security_rule {
+  #   access                     = "Allow"
+  #   direction                  = "Inbound"
+  #   name                       = "tailscale-ssh"
+  #   priority                   = 110
+  #   protocol                   = "Tcp"
+  #   source_port_range          = "*"
+  #   source_address_prefix      = "*"
+  #   destination_port_range     = "22"
+  #   destination_address_prefix = azurerm_network_interface.main.private_ip_address
+  # }
 
   tags = var.tags
 }
 
 resource "azurerm_network_interface_security_group_association" "main" {
   network_interface_id      = azurerm_network_interface.main.id
-  network_security_group_id = azurerm_network_security_group.wireguard.id
+  network_security_group_id = azurerm_network_security_group.tailscale.id
 }
 
-resource "azurerm_linux_virtual_machine" "wireguard_vm" {
-  name                = "${var.prefix}-vm"
-  resource_group_name = azurerm_resource_group.wireguard.name
-  location            = azurerm_resource_group.wireguard.location
-  size                = "Standard_A1_v2"
-  priority            = "Spot"
-  eviction_policy     = "Deallocate"
-
-  admin_username = "dpeng"
+resource "azurerm_linux_virtual_machine" "tailscale" {
+  name                = "${var.location}thqvm"
+  resource_group_name = azurerm_resource_group.tailscale.name
+  location            = azurerm_resource_group.tailscale.location
+  size                = var.vm_size
+  admin_username      = "dpeng"
 
   source_image_reference {
     publisher = "Canonical"
     offer     = "0001-com-ubuntu-server-jammy"
-    sku       = "22_04-lts"
+    sku       = "22_04-lts-gen2"
     version   = "latest"
   }
 
@@ -127,7 +124,7 @@ resource "azurerm_linux_virtual_machine" "wireguard_vm" {
 
   custom_data = base64encode(
   templatefile(var.user_data_file, {
-    primary_connection_string = azurerm_communication_service.email.primary_connection_string
+    tailscale_auth_key = var.tailscale_auth_key
   })
   )
 

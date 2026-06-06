@@ -1,31 +1,43 @@
 variable rg_name {
   type    = string
-  default = "wireguard"
+  default = "tailscale"
 }
 
 variable prefix {
   type    = string
-  default = "wireguard"
+  default = "tailscale"
 }
 
 variable location {
-  type    = string
+  type        = string
   description = "The Azure Region in which all resources in this example should be created."
-  default = "indonesiacentral"
+  default     = "eastasia"
+}
+
+variable vm_size {
+  type        = string
+  description = "Size of the virtual machine"
+  default     = "Standard_B1s"
 }
 
 variable user_data_file {
-  type    = string
+  type        = string
   description = "Path to the cloud-init user data file"
-  default = "run.sh.tpl"
+  default     = "run.sh.tpl"
+}
+
+variable tailscale_auth_key {
+  type        = string
+  description = "Tailscale auth key for node authentication"
+  sensitive   = true
 }
 
 variable tags {
   description = "Resource tags"
   type        = map(string)
-  default = {
+  default     = {
     environment : "prod",
-    owner : "wireguard",
+    owner : "tailscale",
     creator : "dpeng",
     department : "tech"
   }

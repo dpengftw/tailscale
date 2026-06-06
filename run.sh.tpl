@@ -1,26 +1,8 @@
 #!/bin/bash
-apt-get update
-apt-get install -y apt-transport-https ca-certificates curl software-properties-common gnupg lsb-release jq
+echo 'net.ipv4.ip_forward = 1' | tee -a /etc/sysctl.d/99-tailscale.conf
+echo 'net.ipv6.conf.all.forwarding = 1' | tee -a /etc/sysctl.d/99-tailscale.conf
+sysctl -p /etc/sysctl.d/99-tailscale.conf
 
-# Install Azure cli
-curl -sL https://aka.ms/InstallAzureCLIDeb | bash
-export AZURE_COMMUNICATION_CONNECTION_STRING="${primary_connection_string}" 
-
-# Create eviction check script
-tee -a /root/eviction_check.sh << EOF
-while true; do
-    RESPONSE=$(curl -s -H "Metadata: true" http://169.254.169.254/metadata/scheduledevents?api-version=2020-07-01)
-    if echo "$RESPONSE" | grep -q "Preempt"; then
-        az communication email send --sender "<donotreply@xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.azurecomm.net>" --to "<dpeng1@gmail.com>" --subject "Wireguard: Eviction Pending"
-        exit 0
-    fi
-    sleep 10
-done
-EOF
-
-chmod +x /root/eviction_check.sh
-nohup /root/eviction_check.sh > /var/log/eviction_check.log 2>&1 &
-
-# Download Wireguard
-curl -so /root/wireguard.sh https://get.vpnsetup.net/wg
-bash /root/wireguard.sh --serveraddr wg.pengftw.com --auto
+curl -fsSL https://tailscale.com/install.sh | sh
+tailscale set --advertise-routes=10.1.0.0/24,168.63.129.16/32 --accept-dns=false --ssh
+tailscale up --authkey=${tailscale_auth_key} --advertise-exit-node
